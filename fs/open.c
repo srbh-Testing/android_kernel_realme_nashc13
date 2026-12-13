@@ -353,22 +353,6 @@ SYSCALL_DEFINE4(fallocate, int, fd, int, mode, loff_t, offset, loff_t, len)
  * We do this by temporarily clearing all FS-related capabilities and
  * switching the fsuid/fsgid around to the real ones.
  */
-static inline bool is_app_uid(void)
-{
-	return current_fsuid().val >= 10000;
-}
-
-static inline bool should_hide_addond(const char *p)
-{
-	if (!p)
-		return false;
-	if (!strcmp(p, "/system/addon.d"))
-		return true;
-	if (!strncmp(p, "/system/addon.d/", strlen("/system/addon.d/")))
-		return true;
-	return false;
-}
-
 long do_faccessat(int dfd, const char __user *filename, int mode)
 {
 	const struct cred *old_cred;
@@ -419,18 +403,6 @@ long do_faccessat(int dfd, const char __user *filename, int mode)
 	override_cred->non_rcu = 1;
 
 	old_cred = override_creds(override_cred);
-
-	if (unlikely(is_app_uid())) {
-		struct filename *kname = getname(filename);
-		if (!IS_ERR(kname)) {
-			if (should_hide_addond(kname->name)) {
-				putname(kname);
-				res = -ENOENT;
-				goto out;
-			}
-			putname(kname);
-		}
-	}
 retry:
 	res = user_path_at(dfd, filename, lookup_flags, &path);
 	if (res)
@@ -479,8 +451,7 @@ out:
 }
 
 #ifdef CONFIG_KSU_MANUAL_HOOK
-extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode,
-				int *flags);
+extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);
 #endif
 SYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)
 {
@@ -1136,11 +1107,6 @@ long do_sys_open(int dfd, const char __user *filename, int flags, umode_t mode)
 	tmp = getname(filename);
 	if (IS_ERR(tmp))
 		return PTR_ERR(tmp);
-
-	if (unlikely(is_app_uid() && should_hide_addond(tmp->name))) {
-		putname(tmp);
-		return -ENOENT;
-	}
 
 	fd = get_unused_fd_flags(flags);
 	if (fd >= 0) {
