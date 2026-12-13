@@ -1723,6 +1723,10 @@ static ssize_t disksize_store(struct device *dev,
 	if (!disksize)
 		return -EINVAL;
 
+
+	/* Cap ZRAM disksize to 3 GiB */
+	if (disksize > (3ULL << 30))
+		disksize = (3ULL << 30);
 	down_write(&zram->init_lock);
 	if (init_done(zram)) {
 		pr_info("Cannot change disksize for initialized device\n");
